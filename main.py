@@ -1,5 +1,11 @@
 import tkinter as tk
 from tkinter import ttk
+import numpy as np
+import signal_generator
+
+
+
+
 root= tk.Tk()
 
 root.title("Virtual Oscilloscope")
@@ -78,10 +84,20 @@ wave_box.current(0)
 def generate_signal():
     frequency = float(frequency_entry.get())
     amplitude = float(amplitude_entry.get())
-    wave_type = wave_box.get()
-    print("Frequency:", frequency)
-    print("Amplitude:", amplitude)
-    print("Wave Type:", wave_type)
+    wave_type = wave_box.get().lower()
+
+    t = np.linspace(0, 0.1, 1000, endpoint=False)
+
+    signal = signal_generator.generate_signal(
+        wave_type, t, amplitude, frequency, 0, 0
+    )
+    print("Wave Type:", signal["tur"])
+    print("Frequency:", signal["frekans"])
+    print("Amplitude:", signal["genlik"])
+
+    print("Time:", signal["zaman"][:5])
+    print("Voltage:", signal["y_verisi"][:5])
+
 
 
 generate_button = tk.Button(
