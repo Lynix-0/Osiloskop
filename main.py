@@ -7,6 +7,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from measurements import (get_all_measurements,calculate_frequency_and_period)
 from validation import validate_signal_parameters
 from channel_math import add_channels, subtract_channels
+from virtual_oscilloscope.export_manager import ExportManager
 
 def format_voltage(value):# voltaj formatının değelerini daha güzel gösterme amacıyla mV seviyesini gösterme fonksiyonu.
     if value < 1:
@@ -25,12 +26,12 @@ def calculate_sample_count(total_time, max_frequency):
     return max(2000, sample_count)
 root= tk.Tk()
 root.title("Virtual Oscilloscope")
-root.geometry("1500x1200")
+root.geometry("1500x1080")
 root.configure(bg ="#1E1E1E")
 title = tk.Label(root,text = "Virtual Oscilloscope",font= ("Arial",24,"bold"),
 fg="white",bg="#1E1E1E")
 title.pack(pady=20)
-channels_frame = tk.LabelFrame(root,bg="#1E1E1E")#kanalların penceresinin açılması
+channels_frame = tk.LabelFrame(root,text="Channels Display",font=("Arial",14,"bold"),fg="white",bg="#1E1E1E")#kanalların penceresinin açılması
 channels_frame.pack(side="left",padx=10,pady=20,fill="y")
 channel1_frame = tk.LabelFrame(channels_frame,text= 'Channel 1 (CH1)',font=("Arial", 14, "bold"),fg="yellow",bg="#252525",padx=20,pady=20)#birinci kanal yapısının kurulması için içine frekans,genlik,faz açısı,offset,dalga türü çeşitlerinin eklenmesi sağlanmıştır.
 channel1_frame.pack(side="top",padx=10,pady=10,fill="x")
@@ -39,7 +40,7 @@ frequency_label_ch1.grid(row=0,column=0,padx=0,pady=0)
 frequency_entry_ch1 = tk.Entry(channel1_frame,width=20)
 frequency_entry_ch1.grid(row=0,column=1,padx=10,pady=10)
 frequency_entry_ch1.insert(0,"50")
-amplitude_label_ch1 = tk.Label(channel1_frame,text ="Amplitude (V)",fg ="red",bg= "#1E1E1E")
+amplitude_label_ch1 = tk.Label(channel1_frame,text ="Amplitude (V)",fg ="white",bg= "#1E1E1E")
 amplitude_label_ch1.grid(row=1,column=0,padx=10,pady=10)
 amplitude_entry_ch1= tk.Entry(channel1_frame,width=20)
 amplitude_entry_ch1.grid(row=1,column=1,padx=10,pady=10)
@@ -137,8 +138,8 @@ frequency_label_ch2 = tk.Label(channel2_frame,text="Frequency (Hz)",fg="white",b
 frequency_label_ch2.grid(row=0,column=0,padx=10,pady=10)
 frequency_entry_ch2=tk.Entry(channel2_frame,width=20)
 frequency_entry_ch2.grid(row=0,column=1,padx=10,pady=10)
-frequency_entry_ch2.insert(0,"100")
-amplitude_label_ch2 = tk.Label(channel2_frame,text="Amplitude (V)",fg="red",bg="#252525")
+frequency_entry_ch2.insert(0,"50")
+amplitude_label_ch2 = tk.Label(channel2_frame,text="Amplitude (V)",fg="white",bg="#252525")
 amplitude_label_ch2.grid(row=1,column=0,padx=10,pady=10)
 amplitude_entry_ch2= tk.Entry(channel2_frame,width=20)
 amplitude_entry_ch2.grid(row=1,column=1,padx=10,pady=10)
@@ -250,28 +251,31 @@ def generate_signal():#grafik üreitimi sağlanmasını sağlayan fonksiyon
         return
     if ch1_enabled.get():
         try:
-            frequency_ch1 = float(frequency_entry_ch1.get())
-            amplitude_ch1 = float(amplitude_entry_ch1.get())
-            wave_type_ch1 = wave_box_ch1.get().lower()
-            phase_ch1 = float(phase_entry_ch1.get())
-            offset_ch1 = float(offset_entry_ch1.get())
-        except ValueError:
-            messagebox.showerror("Invalid Input","Please enter numerical values!")
+            params_ch1 = validate_signal_parameters(
+                frequency=frequency_entry_ch1.get(),
+                amplitude=amplitude_entry_ch1.get(),
+                phase_deg=phase_entry_ch1.get(),
+                offset=offset_entry_ch1.get(),
+                wave_type=wave_box_ch1.get()
+        )
+
+        except ValueError as error:
+            messagebox.showerror("CH1 - Invalid Input",str(error))
             return
-        if frequency_ch1 <= 0:
-            messagebox.showerror("Invalid Frequency","Frequency must be greater than zero!")
-            return
-        if amplitude_ch1 < 0:
-            messagebox.showerror("Invalid Amplitude","Amplitude cannot be negative!")
-            return
+
+        frequency_ch1 = params_ch1["frequency"]
+        amplitude_ch1 = params_ch1["amplitude"]
+        phase_ch1 = params_ch1["phase_deg"]
+        offset_ch1 = params_ch1["offset"]
+        wave_type_ch1 = params_ch1["wave_type"]
         sample_count_ch1 = calculate_sample_count(total_time,frequency_ch1)
         t_ch1 = np.linspace(start_time,end_time,sample_count_ch1,endpoint=False)
-        signal = signal_generator.generate_signal(wave_type_ch1, t_ch1, amplitude_ch1, frequency_ch1, phase_ch1, offset_ch1)
-        raw_signals["CH1"] = signal["y_verisi"]
-        raw_times["CH1"] = signal["zaman"]
+        signal_ch1 = signal_generator.generate_signal(wave_type_ch1, t_ch1, amplitude_ch1, frequency_ch1, phase_ch1, offset_ch1)
+        raw_signals["CH1"] = signal_ch1["y_verisi"]
+        raw_times["CH1"] = signal_ch1["zaman"]
         stored_settings["CH1"] = (wave_type_ch1,amplitude_ch1,frequency_ch1,phase_ch1,offset_ch1)
         volt_div_ch1 = volt_div_values[volt_div_index_ch1.get()]
-        ax.plot(signal["zaman"],apply_coupling_ch1(signal["y_verisi"],offset_ch1)/volt_div_ch1+vertical_position_ch1.get(),color="gold",label="CH1")
+        ax.plot(signal_ch1["zaman"],apply_coupling_ch1(signal_ch1["y_verisi"],offset_ch1)/volt_div_ch1+vertical_position_ch1.get(),color="gold",label="CH1")
     if ch2_enabled.get():#kanal 2 aktif iken graifk çizimi
         try:
             params_ch2 = validate_signal_parameters(
@@ -292,7 +296,7 @@ def generate_signal():#grafik üreitimi sağlanmasını sağlayan fonksiyon
         t_ch2 = np.linspace(start_time,end_time,sample_count_ch2,endpoint=False)
         signal_ch2 = signal_generator.generate_signal(wave_type_ch2,t_ch2,amplitude_ch2,frequency_ch2,phase_ch2,offset_ch2)
         raw_signals["CH2"] = signal_ch2["y_verisi"]
-        raw_times["CH2"] = signal["zaman"]
+        raw_times["CH2"] = signal_ch2["zaman"]
         stored_settings["CH2"] = (wave_type_ch2,amplitude_ch2,frequency_ch2,phase_ch2,offset_ch2)
         volt_div_ch2 = volt_div_values[volt_div_index_ch2.get()]
         ax.plot(signal_ch2["zaman"],apply_coupling_ch2(signal_ch2["y_verisi"],offset_ch2)/volt_div_ch2+vertical_position_ch2.get(),color="deepskyblue",label="CH2")
@@ -302,8 +306,8 @@ def generate_signal():#grafik üreitimi sağlanmasını sağlayan fonksiyon
     if len(ax.lines)>0:
         ax.legend(loc="lower right")
     update_math_trace()
-    canvas.draw()
     update_measurement_panel()
+    canvas.draw()
 
 generate_button = tk.Button(channels_frame,text= "Generate signal",font=("Arial",12),bg="green",fg = "white",command=generate_signal)# sinyal oluşturma butonunu ekleyen kod dizisi
 generate_button.pack(side="top",before=channel2_frame,pady=10)
@@ -330,32 +334,30 @@ def update_time_div_label():
     total_time = 10 * value
     start_time = horizontal_position.get()
     end_time = start_time + total_time
-    for line in ax.lines:
+    for line in list(ax.lines):
         channel = line.get_label()
-        if channel.startswith("MATH:"):
+        if channel not in stored_settings:
             continue
-        if channel in stored_settings:
-            wave_type, amplitude, frequency, phase, offset = stored_settings[channel]
-            sample_count = calculate_sample_count(total_time, frequency)
-            t = np.linspace(start_time,end_time, sample_count, endpoint=False)
-            signal = signal_generator.generate_signal(wave_type, t, amplitude, frequency, phase, offset)
-            raw_signals[channel] = signal["y_verisi"]
-            raw_times[channel] = signal["zaman"]
+        wave_type, amplitude, frequency, phase, offset = stored_settings[channel]
+        sample_count = calculate_sample_count(total_time,frequency)
+        t = np.linspace(start_time,end_time,sample_count,endpoint=False)
+        signal = signal_generator.generate_signal(wave_type,t,amplitude,frequency,phase,offset)
+        raw_signals[channel] = signal["y_verisi"]
+        raw_times[channel] = signal["zaman"]
         if channel == "CH1":
             volt_div = volt_div_values[volt_div_index_ch1.get()]
+            y = (apply_coupling_ch1(signal["y_verisi"], offset)/ volt_div+ vertical_position_ch1.get())
         elif channel == "CH2":
             volt_div = volt_div_values[volt_div_index_ch2.get()]
-        line.set_xdata(t)
-        if channel == "CH1":
-            line.set_ydata(apply_coupling_ch1(signal["y_verisi"],offset)/volt_div+vertical_position_ch1.get())
-        elif channel=="CH2":
-            line.set_ydata(apply_coupling_ch2(signal["y_verisi"],offset)/volt_div+vertical_position_ch2.get())
-    ax.set_xlim(start_time,end_time)
+            y = (apply_coupling_ch2(signal["y_verisi"], offset)/ volt_div+ vertical_position_ch2.get())
+        else:
+            continue
+        line.set_data(t, y)
+    ax.set_xlim(start_time, end_time)
     ax.set_xticks(np.linspace(start_time,end_time,11))
     update_math_trace()
     update_measurement_panel()
     canvas.draw_idle()
-    update_measurement_panel()
 time_minus_button=tk.Button(time_frame,text="-",width=3,command=decrease_time_div)
 time_minus_button.pack(side="left",padx=5)
 time_value_label= tk.Label(time_frame,text="10 ms",fg="white",bg="#252525",font=("Arial",12,"bold"))
@@ -467,7 +469,7 @@ reset_button = tk.Button(display_frame,text="Reset",font=("Arial",11,"bold"),bg=
 reset_button.pack(before=canvas.get_tk_widget(),pady=8)
 math_mode = tk.StringVar(value="OFF")
 math_frame = tk.Frame(display_frame,bg="#252525")
-math_frame.pack(before=canvas.get_tk_widget(),fill="x",pady=5)
+math_frame.pack(before=canvas.get_tk_widget(),side="bottom",fill="x",pady=5)
 math_label = tk.Label(math_frame,text="Channel Math",fg="white",bg="#252525",font=("Arial",11,"bold"))
 math_label.pack(side="left",padx=10)
 math_selector = ttk.Combobox(math_frame,textvariable=math_mode,values=["OFF","CH1 + CH2","CH1 - CH2"],state="readonly",width=18)
@@ -507,4 +509,17 @@ def update_math_trace():
             ax.get_legend().remove()
         canvas.draw_idle()
 math_selector.bind("<<ComboboxSelected>>",lambda event: update_math_trace())
+def save_png():
+    if not raw_signals:
+        messagebox.showwarning("No Signal","Please generate a signal first!")
+        return
+    try:
+        channel= next(iter(raw_signals))
+        exporter = ExportManager(fig,raw_times[channel],raw_signals[channel])
+        saved_path = exporter.save_png()
+        messagebox.showinfo("PNG Saved",f"Graph saved succesfully\n\n{saved_path}")
+    except(ValueError,OSError) as error:
+        messagebox.showerror("Export Error",str(error))
+save_png_button = tk.Button(display_frame,text="Save PNG",font=("Arial",11,"bold"),bg="white",fg="#252525",width=14,command=save_png)
+save_png_button.pack(before=canvas.get_tk_widget(),pady=5)
 root.mainloop()
