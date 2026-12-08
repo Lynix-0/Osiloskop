@@ -86,19 +86,6 @@ def apply_coupling(signal, coupling="DC"):
     else:
         raise ValueError("Kuplaj modu sadece 'AC' veya 'DC' olabilir!")
 
-def calculate_cursor_measurements(t1, t2, v1, v2):
-    """İki imleç (cursor) arasındaki zaman farkını (dt), gerilim farkını (dv) ve 1/dt değerini hesaplar."""
-    dt = float(abs(t2 - t1))
-    dv = float(abs(v2 - v1))
-    inv_dt = float(1.0 / dt) if dt > 0 else 0.0
-
-    return {
-        "delta_t": dt,
-        "delta_v": dv,
-        "inv_delta_t": inv_dt,
-    }
-
-
 def calculate_frequency_and_period(t, signal):
     """Sıfır geçişi (zero-crossing) yöntemiyle sinyalin periyodunu (T) ve frekansını (f) otomatik hesaplar."""
     t = validate_signal(t)
@@ -118,13 +105,3 @@ def calculate_frequency_and_period(t, signal):
         "period": period,
         "frequency": frequency,
     }
-    
-if __name__ == "__main__":
-    # Test için 50 Hz, 5V genlikli, 1 saniyelik örnek bir sinüs sinyali oluşturalım
-    t = np.linspace(0, 1, 10000, endpoint=False)
-    test_signal = 5.0 * np.sin(2 * np.pi * 50 * t)
-
-    results = get_all_measurements(test_signal)
-    print("--- 5V Sinüs Sinyali Ölçüm Sonuçları ---")
-    for key, value in results.items():
-        print(f"{key.upper()}: {value:.4f} V")

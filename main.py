@@ -247,6 +247,7 @@ def generate_signal():#grafik üreitimi sağlanmasını sağlayan fonksiyon
         ax.set_ylim(-5,5)
         ax.grid(True)
         ax.text(0.5,0.5,"NO ACTIVE CHANNELS",transform=ax.transAxes,ha="center",va="center",fontsize=14,color="gray")
+        update_measurement_panel()
         canvas.draw()
         return
     if ch1_enabled.get():
@@ -514,8 +515,7 @@ def save_png():
         messagebox.showwarning("No Signal","Please generate a signal first!")
         return
     try:
-        channel= next(iter(raw_signals))
-        exporter = ExportManager(fig,raw_times[channel],raw_signals[channel])
+        exporter=ExportManager(fig)
         saved_path = exporter.save_png()
         messagebox.showinfo("PNG Saved",f"Graph saved succesfully\n\n{saved_path}")
     except(ValueError,OSError) as error:
