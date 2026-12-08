@@ -4,6 +4,9 @@ import numpy as np
 import signal_generator
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+from measurements import (get_all_measurements,calculate_frequency_and_period)
+from validation import validate_signal_parameters
+from channel_math import add_channels, subtract_channels
 
 def format_voltage(value):# voltaj formatının değelerini daha güzel gösterme amacıyla mV seviyesini gösterme fonksiyonu.
     if value < 1:
@@ -106,6 +109,7 @@ def update_vertical_position_ch1(step):
         if line.get_label() == "CH1":
             old_y = line.get_ydata()
             line.set_ydata(old_y+step)
+    update_math_trace()
     canvas.draw_idle()
 def increase_vertical_position_ch1():
     update_vertical_position_ch1(0.5)
@@ -224,12 +228,16 @@ coupling_box_ch2=ttk.Combobox(channel2_frame,textvariable=coupling_ch2,values=["
 coupling_box_ch2.grid(row=8,column=1,padx=10,pady=10)
 coupling_box_ch2.bind("<<ComboboxSelected>>",lambda event: update_time_div_label())
 stored_settings = {}
+raw_signals = {}
+raw_times = {}
 def generate_signal():#grafik üreitimi sağlanmasını sağlayan fonksiyon
     time_div = time_div_values[time_div_index.get()]
     total_time = 10* time_div
     start_time = horizontal_position.get()
     end_time = start_time + total_time
     stored_settings.clear()
+    raw_signals.clear()
+    raw_times.clear()
     ax.clear()
     if not ch1_enabled.get() and not ch2_enabled.get():#eğer ki uygulamada iki kanal da seçilmemişse grafik ekranında kanal ekli değil yazısının çıkmasını sağlayan if komutu
         ax.clear()
@@ -240,7 +248,7 @@ def generate_signal():#grafik üreitimi sağlanmasını sağlayan fonksiyon
         ax.text(0.5,0.5,"NO ACTIVE CHANNELS",transform=ax.transAxes,ha="center",va="center",fontsize=14,color="gray")
         canvas.draw()
         return
-    if ch1_enabled.get():#kanal 1 aktif iken grafik çizimi
+    if ch1_enabled.get():
         try:
             frequency_ch1 = float(frequency_entry_ch1.get())
             amplitude_ch1 = float(amplitude_entry_ch1.get())
@@ -250,41 +258,41 @@ def generate_signal():#grafik üreitimi sağlanmasını sağlayan fonksiyon
         except ValueError:
             messagebox.showerror("Invalid Input","Please enter numerical values!")
             return
-        if frequency_ch1<=0:
+        if frequency_ch1 <= 0:
             messagebox.showerror("Invalid Frequency","Frequency must be greater than zero!")
             return
-        if amplitude_ch1<0:
+        if amplitude_ch1 < 0:
             messagebox.showerror("Invalid Amplitude","Amplitude cannot be negative!")
             return
         sample_count_ch1 = calculate_sample_count(total_time,frequency_ch1)
         t_ch1 = np.linspace(start_time,end_time,sample_count_ch1,endpoint=False)
         signal = signal_generator.generate_signal(wave_type_ch1, t_ch1, amplitude_ch1, frequency_ch1, phase_ch1, offset_ch1)
+        raw_signals["CH1"] = signal["y_verisi"]
+        raw_times["CH1"] = signal["zaman"]
         stored_settings["CH1"] = (wave_type_ch1,amplitude_ch1,frequency_ch1,phase_ch1,offset_ch1)
         volt_div_ch1 = volt_div_values[volt_div_index_ch1.get()]
         ax.plot(signal["zaman"],apply_coupling_ch1(signal["y_verisi"],offset_ch1)/volt_div_ch1+vertical_position_ch1.get(),color="gold",label="CH1")
     if ch2_enabled.get():#kanal 2 aktif iken graifk çizimi
-
         try:
-            frequency_ch2 = float(frequency_entry_ch2.get())
-            amplitude_ch2 = float(amplitude_entry_ch2.get())
-            phase_ch2 = float(phase_entry_ch2.get())
-            offset_ch2 = float(offset_entry_ch2.get())
-            wave_type_ch2 = wave_box_ch2.get().lower()
-
-        except ValueError:
-            messagebox.showerror(
-            "Invalid Input",
-            "Please enter valid CH2 values!")
+            params_ch2 = validate_signal_parameters(
+            frequency=frequency_entry_ch2.get(),
+            amplitude=amplitude_entry_ch2.get(),
+            phase_deg=phase_entry_ch2.get(),
+            offset=offset_entry_ch2.get(),
+            wave_type=wave_box_ch2.get())
+        except ValueError as error:
+            messagebox.showerror("CH2 - Invalid Input",str(error))
             return
-        if frequency_ch2<=0:
-            messagebox.showerror("Invalid Frequency","Frequency must be greater than zero!")
-            return
-        if amplitude_ch2<0:
-            messagebox.showerror("Invalid Amplitude","Amplitude cannot be negative!")
-            return
+        frequency_ch2 = params_ch2["frequency"]
+        amplitude_ch2 = params_ch2["amplitude"]
+        phase_ch2 = params_ch2["phase_deg"]
+        offset_ch2 = params_ch2["offset"]
+        wave_type_ch2 = params_ch2["wave_type"]
         sample_count_ch2 = calculate_sample_count(total_time,frequency_ch2)
         t_ch2 = np.linspace(start_time,end_time,sample_count_ch2,endpoint=False)
         signal_ch2 = signal_generator.generate_signal(wave_type_ch2,t_ch2,amplitude_ch2,frequency_ch2,phase_ch2,offset_ch2)
+        raw_signals["CH2"] = signal_ch2["y_verisi"]
+        raw_times["CH2"] = signal["zaman"]
         stored_settings["CH2"] = (wave_type_ch2,amplitude_ch2,frequency_ch2,phase_ch2,offset_ch2)
         volt_div_ch2 = volt_div_values[volt_div_index_ch2.get()]
         ax.plot(signal_ch2["zaman"],apply_coupling_ch2(signal_ch2["y_verisi"],offset_ch2)/volt_div_ch2+vertical_position_ch2.get(),color="deepskyblue",label="CH2")
@@ -293,8 +301,9 @@ def generate_signal():#grafik üreitimi sağlanmasını sağlayan fonksiyon
     ax.set_xticks(np.linspace(start_time, end_time, 11))
     if len(ax.lines)>0:
         ax.legend(loc="lower right")
-
+    update_math_trace()
     canvas.draw()
+    update_measurement_panel()
 
 generate_button = tk.Button(channels_frame,text= "Generate signal",font=("Arial",12),bg="green",fg = "white",command=generate_signal)# sinyal oluşturma butonunu ekleyen kod dizisi
 generate_button.pack(side="top",before=channel2_frame,pady=10)
@@ -323,11 +332,15 @@ def update_time_div_label():
     end_time = start_time + total_time
     for line in ax.lines:
         channel = line.get_label()
+        if channel.startswith("MATH:"):
+            continue
         if channel in stored_settings:
             wave_type, amplitude, frequency, phase, offset = stored_settings[channel]
             sample_count = calculate_sample_count(total_time, frequency)
             t = np.linspace(start_time,end_time, sample_count, endpoint=False)
             signal = signal_generator.generate_signal(wave_type, t, amplitude, frequency, phase, offset)
+            raw_signals[channel] = signal["y_verisi"]
+            raw_times[channel] = signal["zaman"]
         if channel == "CH1":
             volt_div = volt_div_values[volt_div_index_ch1.get()]
         elif channel == "CH2":
@@ -339,7 +352,10 @@ def update_time_div_label():
             line.set_ydata(apply_coupling_ch2(signal["y_verisi"],offset)/volt_div+vertical_position_ch2.get())
     ax.set_xlim(start_time,end_time)
     ax.set_xticks(np.linspace(start_time,end_time,11))
+    update_math_trace()
+    update_measurement_panel()
     canvas.draw_idle()
+    update_measurement_panel()
 time_minus_button=tk.Button(time_frame,text="-",width=3,command=decrease_time_div)
 time_minus_button.pack(side="left",padx=5)
 time_value_label= tk.Label(time_frame,text="10 ms",fg="white",bg="#252525",font=("Arial",12,"bold"))
@@ -359,7 +375,6 @@ def update_horizontal_position():
     if abs(value)< 1e-12:
         position_value_label.config(text="0 s")
     elif value >0:
-
         position_value_label.config(text="+"+ format_time(value))
     else:
         position_value_label.config(text="-"+ format_time(abs(value)))
@@ -388,6 +403,48 @@ ax.text(0.5,0.5,"PRESS GENERATE SIGNAL TO START",transform=ax.transAxes,ha="cent
 canvas = FigureCanvasTkAgg(fig,master=display_frame)
 canvas.get_tk_widget().pack(fill="both",expand=True)
 canvas.draw()
+measurement_frame = tk.LabelFrame(display_frame,text="Signal Measurements",font=("Arial", 12,"bold"),fg="white",bg="#252525",padx=10,pady=10)
+measurement_frame.pack(before=canvas.get_tk_widget(),fill="x",pady=10)
+measurement_labels = {}
+measurement_types = [("max", "Vmax"),("min", "Vmin"),("vpp", "Vpp"),("rms", "RMS"),("mean", "Vavg"),("frequency", "Frequency"),("period", "Period")]
+for column,(channel,color) in enumerate([("CH1", "gold"),("CH2", "deepskyblue")]):
+    channel_measure_frame = tk.LabelFrame(measurement_frame,text=channel, font=("Arial", 11, "bold"),fg=color,bg="#252525",padx=10,pady=5)
+    channel_measure_frame.grid(row=0,column=column,padx=10,sticky="nsew")
+    measurement_frame.grid_columnconfigure(column,weight=1)
+    measurement_labels[channel] = {}
+    for row,(key,title) in enumerate(measurement_types):
+        tk.Label(channel_measure_frame,text=title,fg="white",bg="#252525").grid(row=row,column=0,padx=10,pady=3)
+        value_label = tk.Label(channel_measure_frame,text="--",fg=color,bg="#252525",font=("Arial",10,"bold"))
+        value_label.grid(row=row,column=1,padx=10,pady=3)
+        measurement_labels[channel][key] = value_label
+def update_measurement_panel():
+    for channel in ["CH1", "CH2"]:
+        if channel not in raw_signals:
+            for key in measurement_labels[channel]:
+                measurement_labels[channel][key].config(text="--")
+            continue
+        signal_data = raw_signals[channel]
+        time_data = raw_times[channel]
+        results = get_all_measurements(signal_data)
+        timing_results = calculate_frequency_and_period(time_data,signal_data)
+        results["frequency"] = timing_results["frequency"]
+        results["period"] = timing_results["period"]
+        for key in measurement_labels[channel]:
+            value = results[key]
+            if key == "frequency":
+                if value > 0:
+                    display_text = f"{value:.2f} Hz"
+                else:
+                    display_text = "--"
+            elif key == "period":
+                if value > 0:
+                    display_text = format_time(value)
+                else:
+                    display_text = "--"
+            else:
+                display_text = f"{value:.3f} V"
+            measurement_labels[channel][key].config(text=display_text)
+
 def reset_display():
     time_div_index.set(9)
     volt_div_index_ch1.set(10)
@@ -404,7 +461,50 @@ def reset_display():
     vertical_value_label_ch2.config(text="0 div")
     coupling_ch1.set("DC")
     coupling_ch2.set("DC")
+    math_mode.set("OFF")
     update_time_div_label()
 reset_button = tk.Button(display_frame,text="Reset",font=("Arial",11,"bold"),bg="#555555",fg="white",width=12,command=reset_display)
 reset_button.pack(before=canvas.get_tk_widget(),pady=8)
+math_mode = tk.StringVar(value="OFF")
+math_frame = tk.Frame(display_frame,bg="#252525")
+math_frame.pack(before=canvas.get_tk_widget(),fill="x",pady=5)
+math_label = tk.Label(math_frame,text="Channel Math",fg="white",bg="#252525",font=("Arial",11,"bold"))
+math_label.pack(side="left",padx=10)
+math_selector = ttk.Combobox(math_frame,textvariable=math_mode,values=["OFF","CH1 + CH2","CH1 - CH2"],state="readonly",width=18)
+math_selector.pack(side="left",padx=10)
+def update_math_trace():
+    for line in list(ax.lines):
+        if line.get_label().startswith("MATH:"):
+            line.remove()
+    mode = math_mode.get().strip()
+    if mode == "OFF":
+        if ax.get_legend() is not None:
+            ax.get_legend().remove()
+        if ax.lines:
+            ax.legend(loc="lower right")
+        canvas.draw_idle()
+        return
+    if (mode != "OFF" and "CH1" in stored_settings and "CH2" in stored_settings):
+        time_div = time_div_values[time_div_index.get()]
+        total_time = 10 * time_div
+        start_time=horizontal_position.get()
+        end_time = start_time + total_time
+        w1, a1, f1, p1, o1 = stored_settings["CH1"]
+        w2, a2, f2, p2, o2 = stored_settings["CH2"]
+        sample_count = calculate_sample_count(total_time,max(f1,f2))
+        t= np.linspace(start_time,end_time,sample_count,endpoint=False)
+        ch1_data = signal_generator.generate_signal(w1,t,a1,f1,p1,o1)
+        ch2_data = signal_generator.generate_signal(w2,t,a2,f2,p2,o2)
+        if mode == "CH1 + CH2":
+            result = add_channels(ch1_data,ch2_data)
+        else:
+            result = subtract_channels(ch1_data,ch2_data)
+        volt_div = volt_div_values[volt_div_index_ch1.get()]
+        ax.plot (result["zaman"], result["y_verisi"] / volt_div, color="magenta", linewidth=1.8, label=f"MATH: {mode}")
+        if ax.lines:
+            ax.legend(loc="lower right")
+        elif ax.get_legend() is not None:
+            ax.get_legend().remove()
+        canvas.draw_idle()
+math_selector.bind("<<ComboboxSelected>>",lambda event: update_math_trace())
 root.mainloop()
